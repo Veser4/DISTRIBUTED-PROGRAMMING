@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Valuator.Services;
 using System.Text.RegularExpressions;
+using RabbitMQ.Client;
+using System.Text;
 
 namespace Valuator.Pages;
 
@@ -9,11 +11,13 @@ public class IndexModel : PageModel
 {
     private readonly ILogger<IndexModel> _logger;
     private readonly RedisValutorService _redisValutorService;
+    private readonly IConnection _rabbitConnection;
 
-    public IndexModel(ILogger<IndexModel> logger, RedisValutorService redisValutorService)
+    public IndexModel(ILogger<IndexModel> logger, RedisValutorService redisValutorService, IConnection rabbitConnection)
     {
         _logger = logger;
         _redisValutorService = redisValutorService;
+        _rabbitConnection = rabbitConnection;
     }
 
     public void OnGet()
@@ -21,7 +25,7 @@ public class IndexModel : PageModel
 
     }
 
-    public IActionResult OnPost(string text)
+    public async Task<IActionResult> OnPostAsync(string text)
     {
         _logger.LogDebug(text);
         if (string.IsNullOrWhiteSpace(text))
@@ -37,13 +41,20 @@ public class IndexModel : PageModel
             string trimmedText = text.Trim();
             _redisValutorService.SaveValue(textKey, trimmedText).Wait();
 
-            string rankKey = "RANK-" + id;
-            double rank = CalculateRank(trimmedText);
-            _redisValutorService.SaveValue(rankKey, rank.ToString()).Wait();
-
             string similarityKey = "SIMILARITY-" + id;
             double similarity = CalculateSimilarity(trimmedText, id);
             _redisValutorService.SaveValue(similarityKey, similarity.ToString()).Wait();
+
+            await using var channel = await _rabbitConnection.CreateChannelAsync();
+            await channel.ExchangeDeclareAsync(
+                exchange: "calculate.events", 
+                type: ExchangeType.Fanout, 
+                durable: true);
+            
+            await channel.BasicPublishAsync(
+                exchange: "calculate.events", 
+                routingKey: "", 
+                body: Encoding.UTF8.GetBytes(id));
 
             return Redirect($"summary?id={id}"); 
         }
@@ -52,16 +63,6 @@ public class IndexModel : PageModel
             _logger.LogError(ex, "Ошибка обработки");
             return Page();
         }
-    }
-
-    private double CalculateRank(string text)
-    {
-
-        if (string.IsNullOrEmpty(text))
-            return 0.0;
-
-        double nonLetters = text.Count(c => !char.IsLetter(c));
-        return (double)nonLetters / text.Length;
     }
 
     private double CalculateSimilarity(string text, string currentId)

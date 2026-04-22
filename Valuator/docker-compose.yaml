@@ -9,6 +9,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:80
@@ -22,6 +24,8 @@ services:
       - "5002:80"
     depends_on:
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -54,6 +58,34 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
+    networks:
+      - valuator-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: valuator-rabbitmq
+    ports:
+      - "5672:5672" 
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - valuator-network
+  
+  rank-calculator:
+    build: 
+      context: ../RankCalculator
+      dockerfile: Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    deploy:
+      replicas: 2
     networks:
       - valuator-network
 
