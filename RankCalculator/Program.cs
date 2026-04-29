@@ -2,13 +2,17 @@
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using StackExchange.Redis;
+using System.Text.Json;
 
 namespace RankCalculator;
+
+public record RankCalculatedEvent(string Id, double Rank);
 
 class Program
 {
     private const string ExchangeName = "calculate.events";
     private const string QueueName = "valuator.calculating.rank";
+    private const string RankCalculatedExchange = "rank.calculated";
 
     public static async Task Main(string[] args)
     {        
@@ -39,6 +43,14 @@ class Program
                     double rank = CalculateRank(text);
                     string rankKey = $"RANK-{id}";
                     await db.StringSetAsync(rankKey, rank.ToString());
+
+                    var rankEvent = new RankCalculatedEvent(id, rank);
+                    var rankEventJson = JsonSerializer.Serialize(rankEvent);
+
+                    await channel.BasicPublishAsync(
+                        exchange: RankCalculatedExchange, 
+                        routingKey: "", 
+                        body: Encoding.UTF8.GetBytes(rankEventJson));
                 }
 
                 await channel.BasicAckAsync(eventArgs.DeliveryTag, false);

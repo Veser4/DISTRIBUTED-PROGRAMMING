@@ -4,8 +4,11 @@ using Valuator.Services;
 using System.Text.RegularExpressions;
 using RabbitMQ.Client;
 using System.Text;
+using System.Text.Json;
 
 namespace Valuator.Pages;
+
+public record SimilarityCalculatedEvent(string Id, double Similarity);
 
 public class IndexModel : PageModel
 {
@@ -55,6 +58,19 @@ public class IndexModel : PageModel
                 exchange: "calculate.events", 
                 routingKey: "", 
                 body: Encoding.UTF8.GetBytes(id));
+
+            await channel.ExchangeDeclareAsync(
+                exchange: "similarity.calculated", 
+                type: ExchangeType.Fanout, 
+                durable: true);
+            
+            var simEvent = new SimilarityCalculatedEvent(id, similarity);
+            var simEventJson = JsonSerializer.Serialize(simEvent);
+
+            await channel.BasicPublishAsync(
+                exchange: "similarity.calculated", 
+                routingKey: "", 
+                body: Encoding.UTF8.GetBytes(simEventJson));
 
             return Redirect($"summary?id={id}"); 
         }
