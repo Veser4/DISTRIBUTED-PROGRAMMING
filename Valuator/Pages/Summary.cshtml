@@ -2,5 +2,12 @@
 @model Valuator.Pages.SummaryModel
 @{
 }
-<p>Оценка содержания: @Model.Rank</p>
+@if (!Model.IsRankReady)
+{
+    <p>Оценка содержания не завершена</p>
+}
+else
+{
+    <p>Ранг: @Model.Rank</p>
+}
 <p>Плагиат: @Model.Similarity</p>
