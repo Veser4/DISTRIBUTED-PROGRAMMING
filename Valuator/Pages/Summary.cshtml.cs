@@ -21,6 +21,7 @@ public class SummaryModel : PageModel
 
     public double Rank { get; set; }
     public double Similarity { get; set; }
+    public bool IsRankReady { get; set; }
 
     public async Task<IActionResult> OnGetAsync(string id)
     {
@@ -29,19 +30,27 @@ public class SummaryModel : PageModel
         string rankKey = "RANK-" + id;
         string similarityKey = "SIMILARITY-" + id;
 
-        var rankValue = _redisValutorService.GetTask(rankKey).Result; 
-        var similarityValue = _redisValutorService.GetTask(similarityKey).Result;
+        var rankValue = await _redisValutorService.GetTask(rankKey); 
+        var similarityValue = await _redisValutorService.GetTask(similarityKey);
         
         if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(rankValue) || string.IsNullOrEmpty(similarityValue)) return NotFound();
-
-        if (double.TryParse(rankValue, out double rank))
-        {
-            Rank = rank;
-        }
 
         if (double.TryParse(similarityValue, out double similarity))
         {
             Similarity = similarity;
+        }
+
+        if (string.IsNullOrEmpty(rankValue))
+        {
+            IsRankReady = false;
+        }
+        else
+        {
+            IsRankReady = true;
+            if (double.TryParse(rankValue, out double rank))
+            {
+                Rank = rank;
+            }
         }
 
         return Page();
