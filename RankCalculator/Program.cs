@@ -40,6 +40,10 @@ class Program
 
                 if (!string.IsNullOrEmpty(text))
                 {
+                    TimeSpan interval = TimeSpan.FromSeconds(new Random().Next(3, 5));
+                    Console.WriteLine($"Waiting {interval} for task {id}...");
+                    await Task.Delay(interval);
+
                     double rank = CalculateRank(text);
                     string rankKey = $"RANK-{id}";
                     await db.StringSetAsync(rankKey, rank.ToString());

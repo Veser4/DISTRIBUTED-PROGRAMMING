@@ -1,6 +1,7 @@
 using RabbitMQ.Client;
 using StackExchange.Redis;
 using Valuator.Services;
+using Valuator.Hubs;
 
 namespace Valuator;
 
@@ -19,6 +20,9 @@ public class Program
 
         builder.Services.AddScoped<RedisValutorService>();
 
+        builder.Services.AddSignalR();
+        builder.Services.AddHostedService<RankCalculatedConsumer>();
+
 
         builder.Services.AddRazorPages(options =>
         {
@@ -36,6 +40,8 @@ public class Program
         app.UseRouting();
         app.UseAuthorization();
         app.MapRazorPages();
+
+        app.MapHub<ResultHub>("/resultHub");
 
         app.Run();
     }

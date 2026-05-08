@@ -1,13 +1,48 @@
 ﻿@page
 @model Valuator.Pages.SummaryModel
 @{
+    ViewData["Title"] = "Результат проверки";
 }
-@if (!Model.IsRankReady)
-{
-    <p>Оценка содержания не завершена</p>
-}
-else
-{
-    <p>Ранг: @Model.Rank</p>
-}
-<p>Плагиат: @Model.Similarity</p>
+
+<h1>Результаты оценки</h1>
+
+<div id="summary-container" data-id="@Model.Id">
+    <p><strong>Similarity:</strong> @Model.Similarity</p>
+    <p>
+        <strong>Rank:</strong>
+        <span id="rank-value">
+            @if (Model.IsRankReady)
+            {
+                @Model.Rank
+            }
+            else
+            {
+                <text>Ожидание завершения обработки (3-15 сек)...</text>
+            }
+        </span>
+    </p>
+</div>
+
+<script src="~/js/signalr.min.js"></script>
+
+<script>
+    const currentId = document.getElementById("summary-container").getAttribute("data-id");
+
+    const hubConnection = new signalR.HubConnectionBuilder()
+        .withUrl("/resultHub")
+        .build();
+
+    hubConnection.on("ReceiveRank", function (receivedId, rank) {
+        if (receivedId === currentId) {
+            document.getElementById("rank-value").innerText = rank;
+        }
+    });
+
+    hubConnection.start()
+        .then(function () {
+            console.log("SignalR Connected. Waiting for results...");
+        })
+        .catch(function (err) {
+            return console.error(err.toString());
+        });
+</script>

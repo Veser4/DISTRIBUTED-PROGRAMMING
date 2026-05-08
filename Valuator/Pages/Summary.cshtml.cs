@@ -22,10 +22,12 @@ public class SummaryModel : PageModel
     public double? Rank { get; set; }
     public double Similarity { get; set; }
     public bool IsRankReady { get; set; }
+    public string Id { get; set; } = string.Empty;
 
     public async Task<IActionResult> OnGetAsync(string id)
     {
         _logger.LogDebug(id);
+        Id = id;
 
         string rankKey = "RANK-" + id;
         string similarityKey = "SIMILARITY-" + id;
