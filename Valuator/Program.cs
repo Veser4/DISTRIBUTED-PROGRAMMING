@@ -11,18 +11,14 @@ public class Program
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        var redis = ConnectionMultiplexer.Connect("valuator-redis:6379");
-        builder.Services.AddSingleton<IConnectionMultiplexer>(redis);
+        builder.Services.AddSingleton<RedisValutorService>();
 
         var rabbitFactory = new ConnectionFactory { HostName = "valuator-rabbitmq" };
         var rabbitConnection = await rabbitFactory.CreateConnectionAsync();
         builder.Services.AddSingleton<IConnection>(rabbitConnection);
 
-        builder.Services.AddScoped<RedisValutorService>();
-
         builder.Services.AddSignalR();
         builder.Services.AddHostedService<RankCalculatedConsumer>();
-
 
         builder.Services.AddRazorPages(options =>
         {

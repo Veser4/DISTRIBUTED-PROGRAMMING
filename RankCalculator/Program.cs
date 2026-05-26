@@ -1,8 +1,13 @@
-﻿using System.Text;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using StackExchange.Redis;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace RankCalculator;
 
@@ -15,9 +20,20 @@ class Program
     private const string RankCalculatedExchange = "rank.calculated";
 
     public static async Task Main(string[] args)
-    {        
-        var redis = await ConnectionMultiplexer.ConnectAsync("valuator-redis:6379");
-        var db = redis.GetDatabase();
+    {       
+        var mainUrl = Environment.GetEnvironmentVariable("DB_MAIN");
+        var mainRedis = await ConnectionMultiplexer.ConnectAsync(mainUrl);
+        var mainDb = mainRedis.GetDatabase();
+
+        var shardConnections = new Dictionary<string, IConnectionMultiplexer>();
+        foreach (var r in new[] { "RU", "EU", "ASIA" })
+        {
+            var url = Environment.GetEnvironmentVariable($"DB_{r}");
+            if (!string.IsNullOrEmpty(url))
+            {
+                shardConnections[r] = await ConnectionMultiplexer.ConnectAsync(url);
+            }
+        }
 
         var factory = new ConnectionFactory { HostName = "valuator-rabbitmq" };
         await using var connection = await factory.CreateConnectionAsync();
@@ -35,26 +51,33 @@ class Program
             {
                 string id = Encoding.UTF8.GetString(eventArgs.Body.ToArray());
 
-                string textKey = $"TEXT-{id}";
-                string? text = await db.StringGetAsync(textKey);
+                string shardKey = (await mainDb.StringGetAsync($"SHARD-{id}")).ToString();
+                Console.WriteLine($"LOOKUP: {id}, {shardKey}");
 
-                if (!string.IsNullOrEmpty(text))
+                if (!string.IsNullOrEmpty(shardKey) && shardConnections.TryGetValue(shardKey, out var regionalRedis))
                 {
-                    TimeSpan interval = TimeSpan.FromSeconds(new Random().Next(3, 5));
-                    Console.WriteLine($"Waiting {interval} for task {id}...");
-                    await Task.Delay(interval);
+                    var db = regionalRedis.GetDatabase();
+                    string textKey = $"TEXT-{id}";
+                    string? text = await db.StringGetAsync(textKey);
 
-                    double rank = CalculateRank(text);
-                    string rankKey = $"RANK-{id}";
-                    await db.StringSetAsync(rankKey, rank.ToString());
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        TimeSpan interval = TimeSpan.FromSeconds(new Random().Next(3, 5));
+                        Console.WriteLine($"Waiting {interval} for task {id}...");
+                        await Task.Delay(interval);
 
-                    var rankEvent = new RankCalculatedEvent(id, rank);
-                    var rankEventJson = JsonSerializer.Serialize(rankEvent);
+                        double rank = CalculateRank(text);
+                        string rankKey = $"RANK-{id}";
+                        await db.StringSetAsync(rankKey, rank.ToString());
 
-                    await channel.BasicPublishAsync(
-                        exchange: RankCalculatedExchange, 
-                        routingKey: "", 
-                        body: Encoding.UTF8.GetBytes(rankEventJson));
+                        var rankEvent = new RankCalculatedEvent(id, rank);
+                        var rankEventJson = JsonSerializer.Serialize(rankEvent);
+
+                        await channel.BasicPublishAsync(
+                            exchange: RankCalculatedExchange, 
+                            routingKey: "", 
+                            body: Encoding.UTF8.GetBytes(rankEventJson));
+                    }
                 }
 
                 await channel.BasicAckAsync(eventArgs.DeliveryTag, false);

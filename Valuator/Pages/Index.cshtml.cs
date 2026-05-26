@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Valuator.Services;
-using System.Text.RegularExpressions;
 using RabbitMQ.Client;
 using System.Text;
 using System.Text.Json;
@@ -23,54 +22,52 @@ public class IndexModel : PageModel
         _rabbitConnection = rabbitConnection;
     }
 
-    public void OnGet()
-    {
+    public void OnGet() { }
 
-    }
-
-    public async Task<IActionResult> OnPostAsync(string text)
+    public async Task<IActionResult> OnPostAsync(string text, string country)
     {
         _logger.LogDebug(text);
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrEmpty(country))
         {
             return Page();
         }
 
         string id = Guid.NewGuid().ToString();
 
+        // Определение ShardKey по выбранной стране
+        string shardKey = country switch
+        {
+            "Russia" => "RU",
+            "France" => "EU",
+            "Germany" => "EU",
+            "UAE" => "ASIA",
+            "India" => "ASIA",
+            _ => "RU"
+        };
+
         try
         {
+            await _redisValutorService.SaveShardMapping(id, shardKey);
+            Console.WriteLine($"LOOKUP: {id}, {shardKey}");
+
+            var db = _redisValutorService.GetShardDb(shardKey);
+
             string textKey = "TEXT-" + id;
             string trimmedText = text.Trim();
-            _redisValutorService.SaveValue(textKey, trimmedText).Wait();
+            await db.StringSetAsync(textKey, trimmedText);
 
             string similarityKey = "SIMILARITY-" + id;
-            double similarity = CalculateSimilarity(trimmedText, id);
-            _redisValutorService.SaveValue(similarityKey, similarity.ToString()).Wait();
+            double similarity = CalculateSimilarity(trimmedText, id, shardKey);
+            await db.StringSetAsync(similarityKey, similarity.ToString());
 
             await using var channel = await _rabbitConnection.CreateChannelAsync();
-            await channel.ExchangeDeclareAsync(
-                exchange: "calculate.events", 
-                type: ExchangeType.Fanout, 
-                durable: true);
-            
-            await channel.BasicPublishAsync(
-                exchange: "calculate.events", 
-                routingKey: "", 
-                body: Encoding.UTF8.GetBytes(id));
+            await channel.ExchangeDeclareAsync(exchange: "calculate.events", type: ExchangeType.Fanout, durable: true);
+            await channel.BasicPublishAsync(exchange: "calculate.events", routingKey: "", body: Encoding.UTF8.GetBytes(id));
 
-            await channel.ExchangeDeclareAsync(
-                exchange: "similarity.calculated", 
-                type: ExchangeType.Fanout, 
-                durable: true);
-            
+            await channel.ExchangeDeclareAsync(exchange: "similarity.calculated", type: ExchangeType.Fanout, durable: true);
             var simEvent = new SimilarityCalculatedEvent(id, similarity);
             var simEventJson = JsonSerializer.Serialize(simEvent);
-
-            await channel.BasicPublishAsync(
-                exchange: "similarity.calculated", 
-                routingKey: "", 
-                body: Encoding.UTF8.GetBytes(simEventJson));
+            await channel.BasicPublishAsync(exchange: "similarity.calculated", routingKey: "", body: Encoding.UTF8.GetBytes(simEventJson));
 
             return Redirect($"summary?id={id}"); 
         }
@@ -81,10 +78,10 @@ public class IndexModel : PageModel
         }
     }
 
-    private double CalculateSimilarity(string text, string currentId)
+    private double CalculateSimilarity(string text, string currentId, string shardKey)
     {
-        var multiplexer = _redisValutorService._redis.Multiplexer;
-        var server = multiplexer.GetServer(multiplexer.GetEndPoints().First());
+        var server = _redisValutorService.GetShardServer(shardKey);
+        var db = _redisValutorService.GetShardDb(shardKey);
         var keys = server.Keys(pattern: "TEXT-*");
         
         foreach (var key in keys)
@@ -92,7 +89,7 @@ public class IndexModel : PageModel
             if (key.ToString() == $"TEXT-{currentId}")
                 continue;
             
-            var savedText = _redisValutorService._redis.StringGet(key);
+            var savedText = db.StringGet(key);
             if (savedText == text)
                 return 1.0;
         }

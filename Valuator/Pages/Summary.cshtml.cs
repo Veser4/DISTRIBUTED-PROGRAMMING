@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -8,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Valuator.Services;
 
 namespace Valuator.Pages;
+
 public class SummaryModel : PageModel
 {
     private readonly ILogger<SummaryModel> _logger;
@@ -29,11 +28,19 @@ public class SummaryModel : PageModel
         _logger.LogDebug(id);
         Id = id;
 
+        string shardKey = await _redisValutorService.GetShardKey(id);
+        if (string.IsNullOrEmpty(shardKey))
+        {
+            return NotFound();
+        }
+
+        var db = _redisValutorService.GetShardDb(shardKey);
+
         string rankKey = "RANK-" + id;
         string similarityKey = "SIMILARITY-" + id;
 
-        var rankValue = await _redisValutorService.GetTask(rankKey); 
-        var similarityValue = await _redisValutorService.GetTask(similarityKey);
+        var rankValue = await db.StringGetAsync(rankKey); 
+        var similarityValue = await db.StringGetAsync(similarityKey);
 
         if (string.IsNullOrEmpty(similarityValue)) {
             return NotFound();

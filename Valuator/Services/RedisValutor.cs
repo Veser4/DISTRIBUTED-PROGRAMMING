@@ -1,24 +1,50 @@
 using StackExchange.Redis;
-using Microsoft.Extensions.Configuration;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace Valuator.Services;
 
 public class RedisValutorService
 {
-    public readonly IDatabase _redis;
+    private readonly IConnectionMultiplexer _mainRedis;
+    private readonly Dictionary<string, IConnectionMultiplexer> _shards = new();
 
-    public RedisValutorService(IConnectionMultiplexer redis)
+    public RedisValutorService()
     {
-        _redis = redis.GetDatabase();
+        var mainUrl = Environment.GetEnvironmentVariable("DB_MAIN") ?? "valuator-redis:6379";
+        _mainRedis = ConnectionMultiplexer.Connect(mainUrl);
+
+        foreach (var r in new[] { "RU", "EU", "ASIA" })
+        {
+            var url = Environment.GetEnvironmentVariable($"DB_{r}");
+            if (!string.IsNullOrEmpty(url))
+            {
+                _shards[r] = ConnectionMultiplexer.Connect(url);
+            }
+        }
     }
 
-    public Task SaveValue(string id, string text)
+    public IDatabase GetShardDb(string region) => _shards[region].GetDatabase();
+
+    public IServer GetShardServer(string region)
     {
-        return _redis.StringSetAsync(id, text);
+        var endpoint = _shards[region].GetEndPoints().First();
+        return _shards[region].GetServer(endpoint);
     }
 
-    public async Task<string?> GetTask(string id)
+    public async Task SaveShardMapping(string id, string region)
     {
-        return await _redis.StringGetAsync(id);
+        await _mainRedis.GetDatabase().StringSetAsync($"SHARD-{id}", region);
+    }
+
+    public async Task<string> GetShardKey(string id)
+    {
+        var region = await _mainRedis.GetDatabase().StringGetAsync($"SHARD-{id}");
+        string shardKey = region.ToString();
+        
+        Console.WriteLine($"LOOKUP: {id}, {shardKey}");
+        return shardKey;
     }
 }
