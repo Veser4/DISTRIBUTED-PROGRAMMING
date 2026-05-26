@@ -36,6 +36,13 @@ public class SummaryModel : PageModel
 
         var db = _redisValutorService.GetShardDb(shardKey);
 
+        string authorKey = "AUTHOR-" + id;
+        var authorValue = await db.StringGetAsync(authorKey);
+        if (string.IsNullOrEmpty(authorValue) || authorValue.ToString() != User.Identity?.Name)
+        {
+            return StatusCode(403);
+        }
+
         string rankKey = "RANK-" + id;
         string similarityKey = "SIMILARITY-" + id;
 

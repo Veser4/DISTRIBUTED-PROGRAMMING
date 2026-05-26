@@ -4,12 +4,16 @@ using Valuator.Services;
 using RabbitMQ.Client;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication;
 
 namespace Valuator.Pages;
 
 public record SimilarityCalculatedEvent(string Id, double Similarity);
 
-public class IndexModel : PageModel
+[Authorize]
+public class IndexModel : PageModel 
 {
     private readonly ILogger<IndexModel> _logger;
     private readonly RedisValutorService _redisValutorService;
@@ -22,7 +26,13 @@ public class IndexModel : PageModel
         _rabbitConnection = rabbitConnection;
     }
 
-    public void OnGet() { }
+    public void OnGet() { } 
+
+        public async Task<IActionResult> OnPostLogoutAsync()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToPage("/Login");
+    }
 
     public async Task<IActionResult> OnPostAsync(string text, string country)
     {
@@ -34,7 +44,6 @@ public class IndexModel : PageModel
 
         string id = Guid.NewGuid().ToString();
 
-        // Определение ShardKey по выбранной стране
         string shardKey = country switch
         {
             "Russia" => "RU",
@@ -55,6 +64,9 @@ public class IndexModel : PageModel
             string textKey = "TEXT-" + id;
             string trimmedText = text.Trim();
             await db.StringSetAsync(textKey, trimmedText);
+
+            string authorKey = "AUTHOR-" + id;
+            await db.StringSetAsync(authorKey, User.Identity.Name);
 
             string similarityKey = "SIMILARITY-" + id;
             double similarity = CalculateSimilarity(trimmedText, id, shardKey);

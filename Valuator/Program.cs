@@ -2,6 +2,7 @@ using RabbitMQ.Client;
 using StackExchange.Redis;
 using Valuator.Services;
 using Valuator.Hubs;
+using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace Valuator;
 
@@ -13,12 +14,23 @@ public class Program
 
         builder.Services.AddSingleton<RedisValutorService>();
 
-        var rabbitFactory = new ConnectionFactory { HostName = "valuator-rabbitmq" };
+        var rabbitFactory = new ConnectionFactory 
+        { 
+            HostName = "valuator-rabbitmq",
+            UserName = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? "guest",
+            Password = Environment.GetEnvironmentVariable("RABBITMQ_PASS") ?? "guest"
+        };
         var rabbitConnection = await rabbitFactory.CreateConnectionAsync();
         builder.Services.AddSingleton<IConnection>(rabbitConnection);
 
         builder.Services.AddSignalR();
         builder.Services.AddHostedService<RankCalculatedConsumer>();
+
+        builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(options =>
+            {
+                options.LoginPath = "/Login";
+            });
 
         builder.Services.AddRazorPages(options =>
         {
@@ -34,9 +46,11 @@ public class Program
 
         app.UseStaticFiles();
         app.UseRouting();
+        
+        app.UseAuthentication();
         app.UseAuthorization();
+        
         app.MapRazorPages();
-
         app.MapHub<ResultHub>("/resultHub");
 
         app.Run();

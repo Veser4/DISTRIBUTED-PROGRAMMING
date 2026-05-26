@@ -47,4 +47,19 @@ public class RedisValutorService
         Console.WriteLine($"LOOKUP: {id}, {shardKey}");
         return shardKey;
     }
+
+    public async Task<bool> RegisterUser(string username, string password)
+    {
+        var db = _mainRedis.GetDatabase();
+        if (await db.KeyExistsAsync($"USER-{username}")) return false;
+        await db.StringSetAsync($"USER-{username}", password);
+        return true;
+    }
+
+    public async Task<bool> ValidateUser(string username, string password)
+    {
+        var db = _mainRedis.GetDatabase();
+        var savedPassword = await db.StringGetAsync($"USER-{username}");
+        return savedPassword.HasValue && savedPassword.ToString() == password;
+    }
 }

@@ -35,7 +35,12 @@ class Program
             }
         }
 
-        var factory = new ConnectionFactory { HostName = "valuator-rabbitmq" };
+        var factory = new ConnectionFactory 
+        { 
+            HostName = "valuator-rabbitmq",
+            UserName = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? "guest",
+            Password = Environment.GetEnvironmentVariable("RABBITMQ_PASS") ?? "guest"
+        };
         await using var connection = await factory.CreateConnectionAsync();
         await using var channel = await connection.CreateChannelAsync();
 

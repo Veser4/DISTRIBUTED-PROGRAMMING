@@ -20,10 +20,12 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:80
-      - DB_MAIN=redis-main:6379
-      - DB_RU=redis-ru:6379
-      - DB_EU=redis-eu:6379
-      - DB_ASIA=redis-asia:6379
+      - DB_MAIN=redis-main:6379,password=${REDIS_PASSWORD}
+      - DB_RU=redis-ru:6379,password=${REDIS_PASSWORD}
+      - DB_EU=redis-eu:6379,password=${REDIS_PASSWORD}
+      - DB_ASIA=redis-asia:6379,password=${REDIS_PASSWORD}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASS=${RABBITMQ_PASS}
     networks:
       - valuator-network
 
@@ -46,10 +48,12 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:80
-      - DB_MAIN=redis-main:6379
-      - DB_RU=redis-ru:6379
-      - DB_EU=redis-eu:6379
-      - DB_ASIA=redis-asia:6379
+      - DB_MAIN=redis-main:6379,password=${REDIS_PASSWORD}
+      - DB_RU=redis-ru:6379,password=${REDIS_PASSWORD}
+      - DB_EU=redis-eu:6379,password=${REDIS_PASSWORD}
+      - DB_ASIA=redis-asia:6379,password=${REDIS_PASSWORD}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASS=${RABBITMQ_PASS}
     networks:
       - valuator-network
 
@@ -70,8 +74,9 @@ services:
   redis-main:
     image: redis:latest
     container_name: valuator-redis-main
+    command: redis-server --requirepass ${REDIS_PASSWORD}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -81,8 +86,9 @@ services:
   redis-ru:
     image: redis:latest
     container_name: valuator-redis-ru
+    command: redis-server --requirepass ${REDIS_PASSWORD}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -92,8 +98,9 @@ services:
   redis-eu:
     image: redis:latest
     container_name: valuator-redis-eu
+    command: redis-server --requirepass ${REDIS_PASSWORD}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -103,8 +110,9 @@ services:
   redis-asia:
     image: redis:latest
     container_name: valuator-redis-asia
+    command: redis-server --requirepass ${REDIS_PASSWORD}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -117,6 +125,9 @@ services:
     ports:
       - "5672:5672" 
       - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASS}
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -141,10 +152,12 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      - DB_MAIN=redis-main:6379
-      - DB_RU=redis-ru:6379
-      - DB_EU=redis-eu:6379
-      - DB_ASIA=redis-asia:6379
+      - DB_MAIN=redis-main:6379,password=${REDIS_PASSWORD}
+      - DB_RU=redis-ru:6379,password=${REDIS_PASSWORD}
+      - DB_EU=redis-eu:6379,password=${REDIS_PASSWORD}
+      - DB_ASIA=redis-asia:6379,password=${REDIS_PASSWORD}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASS=${RABBITMQ_PASS}
     deploy:
       replicas: 2
     networks:
@@ -157,6 +170,9 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+    environment:
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASS=${RABBITMQ_PASS}
     deploy:
       replicas: 2
     networks:

@@ -1,0 +1,13 @@
+@page
+@model Valuator.Pages.LoginModel
+<h2>Вход в систему</h2>
+<form method="post">
+    <div><input type="text" name="Username" placeholder="Логин" required /></div>
+    <div><input type="password" name="Password" placeholder="Пароль" required /></div>
+    <button type="submit">Войти</button>
+</form>
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <p style="color:red;">@Model.ErrorMessage</p> 
+}
+<p><a href="/Register">Зарегистрироваться</a></p>
